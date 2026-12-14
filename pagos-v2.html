@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pagos Clientes v2.1 - Tahity</title>
+<style>
+  body{font-family:system-ui;background:#f1f5f9;margin:0;padding:16px;color:#111}
+  .wrap{max-width:650px;margin:0 auto}
+  h1{font-size:22px;text-align:center}
+  .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #0001}
+  input,select{width:100%;padding:10px;margin:6px 0;border:1px solid #ddd;border-radius:10px;box-sizing:border-box;font-size:15px}
+  button{width:100%;padding:11px;border:0;border-radius:10px;background:#111;color:#fff;font-weight:700;font-size:15px;margin-top:6px;cursor:pointer}
+  .btn-green{background:#16a34a}.btn-red{background:#ef4444}.btn-blue{background:#2563eb}.btn-orange{background:#ea580c}.btn-purple{background:#7c3aed}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .debe{color:#dc2626;font-weight:800}.pago{color:#16a34a;font-weight:800}
+  .badge{font-size:12px;padding:4px 8px;border-radius:20px;background:#fee2e2}
+  .badge.ok{background:#dcfce7}.badge.vencido{background:#fde68a}
+  .badge.vendedor{background:#dbeafe;color:#1e40af}.badge.vendedor.Joaquin{background:#ede9fe;color:#5b21b6}.badge.vendedor.Pedro{background:#ffedd5;color:#9a3412}
+  .total{font-size:20px;text-align:center;font-weight:800}
+  .small{font-size:12px;color:#666}
+  .flex{display:flex;gap:8px}.flex button{flex:1}
+  label{font-size:13px;color:#333;font-weight:600}
+  .destacado{background:#fffbeb;border:1px solid #fde68a}
+  .mov{border-left:4px solid #ea580c;background:#fff7ed;padding:10px;border-radius:0 10px 10px 0;margin-bottom:8px}
+  .mov.pagoMov{border-left-color:#16a34a;background:#f0fdf4}
+  .mov-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .mov-monto{font-size:16px;font-weight:800}
+  .mov-det{font-size:12px;color:#555;margin-top:4px;line-height:1.5}
+  .thumb{width:100%;max-width:280px;border-radius:10px;margin-top:8px;border:1px solid #ddd;cursor:pointer;display:block}
+  .preview{width:100%;max-width:280px;border-radius:10px;margin-top:8px;border:1px solid #ddd;display:none}
+  .modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:999;padding:16px}
+  .modal img{max-width:100%;max-height:90vh;border-radius:10px}
+  .modal button{position:absolute;top:12px;right:12px;width:auto;padding:8px 14px}
+  .buscador{position:relative}.buscador input{padding-left:38px;background:#f8fafc}.buscador span{position:absolute;left:12px;top:50%;transform:translateY(-50%)}
+  .hidden{display:none}
+</style>
+<!-- ESTA ES LA DIFERENCIA: usa compat, no module, por eso anda como archivo -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<div class="wrap">
+<h1>💰 Pagos Clientes v2.1 - Tahity</h1>
+
+<div class="card" id="loginCard">
+  <h3>Iniciar sesión</h3>
+  <p class="small">Admin: ve todo. Vendedor: ve solo sus clientes.</p>
+  <input id="email" type="email" placeholder="Ej: admin@tahity.com">
+  <input id="password" type="password" placeholder="Contraseña: 123456">
+  <button onclick="login()">Entrar</button>
+  <p class="small" id="loginError" style="color:red"></p>
+  <p class="small">Admin: admin@tahity.com<br>Pablo: pablo@tahity.com<br>Joaquin: joaquin@tahity.com<br>Pedro: pedro@tahity.com</p>
+</div>
+
+<div id="app" class="hidden">
+  <div class="card"><div class="row"><b id="quienSoy">...</b><button onclick="logout()" style="width:auto;padding:8px 14px;background:#ef4444">Salir</button></div><p class="small" id="infoRol"></p></div>
+  <div class="card total" id="total">Total a cobrar: $0</div>
+
+  <div class="card" id="cardCrearCliente">
+    <h3>1. Crear cliente (solo Admin)</h3>
+    <input id="nombreNuevo" placeholder="Nombre del cliente">
+    <input id="telefonoNuevo" placeholder="Teléfono / WhatsApp">
+    <label>Plazo en días</label>
+    <input id="plazoNuevo" type="number" value="30">
+    <label>¿De qué vendedor es?</label>
+    <select id="vendedorNuevo">
+      <option value="pablo@tahity.com">1. Pablo</option>
+      <option value="joaquin@tahity.com">2. Joaquin</option>
+      <option value="pedro@tahity.com">3. Pedro</option>
+      <option value="Sin vendedor">4. Sin vendedor</option>
+    </select>
+    <button onclick="agregarCliente()">Crear cliente</button>
+    <p class="small">Apenas lo creás, le aparece al vendedor sin que tenga que hacer nada.</p>
+  </div>
+
+  <div class="card destacado">
+    <h3>2. Nueva deuda / Boleta de Picaso</h3>
+    <div class="buscador"><span>🔍</span><input id="buscarDeuda" placeholder="Buscar cliente..." oninput="render()"></div>
+    <select id="selectDeuda" onchange="actualizarVencimiento()"></select>
+    <input id="concepto" placeholder="Concepto: ej. Mercadería, N° Boleta Picaso...">
+    <input id="monto" type="number" placeholder="Monto $">
+    <label>¿Cuándo se hizo la boleta en Picaso?</label>
+    <input id="fechaPicaso" type="date" onchange="actualizarVencimiento()">
+    <label>Vencimiento</label>
+    <input id="vencimiento" type="date">
+    <p class="small" id="infoPlazo"></p>
+    <button class="btn-orange" onclick="agregarDeuda()">Cargar deuda</button>
+  </div>
+
+  <div class="card">
+    <h3>3. Registrar pago</h3>
+    <div class="buscador"><span>🔍</span><input id="buscarPago" placeholder="Buscar cliente..." oninput="render()"></div>
+    <select id="selectPago"></select>
+    <input id="pago" type="number" placeholder="Monto que pagó $">
+    <label>¿Cómo pagó?</label>
+    <select id="metodoPago">
+      <option value="Efectivo">💵 Efectivo</option>
+      <option value="Transferencia">🏦 Transferencia</option>
+      <option value="Mercado Pago">📱 Mercado Pago</option>
+      <option value="Tarjeta">💳 Tarjeta</option>
+      <option value="Cheque">🧾 Cheque</option>
+      <option value="Otro">Otro</option>
+    </select>
+    <input id="notaPago" placeholder="Nota: Banco, N° comprobante...">
+    <label>Comprobante / Foto (opcional)</label>
+    <button type="button" class="btn-purple" onclick="document.getElementById('fotoPago').click()">📎 Adjuntar comprobante</button>
+    <input type="file" id="fotoPago" accept="image/*" style="display:none" onchange="previsualizarFoto(event)">
+    <img id="previewFoto" class="preview">
+    <button class="btn-green" onclick="pagar()">Registrar pago</button>
+    <p class="small">El pago que carga el vendedor en la calle te aparece a vos al instante.</p>
+  </div>
+
+  <div id="lista"></div>
+</div>
+</div>
+
+<div class="modal" id="modalFoto" onclick="cerrarModal()"><button onclick="cerrarModal()">Cerrar ✕</button><img id="modalImg"></div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyA_zNIOZScZYjgfN0JURJhADkaOYYmZbzo",
+  authDomain: "pagos-clientes-1a51f.firebaseapp.com",
+  projectId: "pagos-clientes-1a51f",
+  storageBucket: "pagos-clientes-1a51f.firebasestorage.app",
+  messagingSenderId: "105839279249",
+  appId: "1:105839279249:web:54204ace645ac838995330"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let clientes = [];
+let usuarioActual = null;
+let esAdmin = false;
+let fotoTemporal = '';
+let mostrarTodo = {};
+
+const mapaVendedor = {
+  'pablo@tahity.com': 'Pablo',
+  'joaquin@tahity.com': 'Joaquin',
+  'pedro@tahity.com': 'Pedro',
+  'Sin vendedor': 'Sin vendedor'
+};
+function nombreVendedor(email){ return mapaVendedor[email] || email; }
+
+async function login(){
+  document.getElementById('loginError').innerText = 'Entrando...';
+  try{
+    await auth.signInWithEmailAndPassword(document.getElementById('email').value, document.getElementById('password').value);
+  }catch(e){ 
+    console.log(e);
+    document.getElementById('loginError').innerText = 'Error: ' + e.message + ' (Email o contraseña incorrectos)'; 
+  }
+}
+async function logout(){ await auth.signOut(); }
+
+auth.onAuthStateChanged((user)=>{
+  usuarioActual = user;
+  if(!user){ document.getElementById('loginCard').classList.remove('hidden'); document.getElementById('app').classList.add('hidden'); return; }
+  esAdmin = user.email === 'admin@tahity.com';
+  document.getElementById('loginCard').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('quienSoy').innerText = 'Conectado como: ' + user.email;
+  document.getElementById('infoRol').innerText = esAdmin ? 'Rol: ADMINISTRADOR - Ves todos los clientes y sos el único que puede crear clientes. Podés abrir esta cuenta en 3 celulares a la vez.' : 'Rol: VENDEDOR ' + nombreVendedor(user.email) + ' - Solo ves tus clientes. Si el admin te asigna un cliente nuevo, te aparece acá solo.';
+  document.getElementById('cardCrearCliente').style.display = esAdmin ? 'block' : 'none';
+  db.collection('clientes').onSnapshot((snap)=>{
+    clientes = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    if(!esAdmin) clientes = clientes.filter(c=>c.vendedor === user.email);
+    render();
+  }, (err)=>{ alert('Error leyendo clientes: ' + err.message); });
+});
+
+function aFechaLocal(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function fechaMasDias(dias, desde){ let d = desde ? new Date(desde+'T12:00:00') : new Date(); d.setDate(d.getDate()+dias); return aFechaLocal(d); }
+function iconoMetodo(m){ if(m==='Efectivo') return '💵'; if(m==='Transferencia') return '🏦'; if(m==='Mercado Pago') return '📱'; if(m==='Tarjeta') return '💳'; if(m==='Cheque') return '🧾'; return '💰'; }
+function coincide(c, texto){ if(!texto) return true; texto=texto.toLowerCase(); return (c.nombre||'').toLowerCase().includes(texto) || (c.telefono||'').toLowerCase().includes(texto); }
+
+async function agregarCliente(){
+  if(!esAdmin) return alert('Solo el admin puede crear clientes');
+  let n = document.getElementById('nombreNuevo').value.trim(), t = document.getElementById('telefonoNuevo').value.trim();
+  let plazo = parseInt(document.getElementById('plazoNuevo').value) || 30;
+  if(!n) return alert('Falta nombre');
+  try{
+    await db.collection('clientes').add({nombre:n, telefono:t, plazoDias:plazo, vendedor:document.getElementById('vendedorNuevo').value, total:0, pagado:0, historial:[]});
+    document.getElementById('nombreNuevo').value=''; document.getElementById('telefonoNuevo').value=''; document.getElementById('plazoNuevo').value=30;
+  }catch(e){ alert('Error creando cliente: ' + e.message); }
+}
+function actualizarVencimiento(){
+  let idx = document.getElementById('selectDeuda').value; let c = clientes[idx]; if(!c) return;
+  if(!document.getElementById('fechaPicaso').value) document.getElementById('fechaPicaso').value = aFechaLocal(new Date());
+  document.getElementById('vencimiento').value = fechaMasDias(c.plazoDias||30, document.getElementById('fechaPicaso').value);
+  document.getElementById('infoPlazo').innerText = 'Boleta Picaso: ' + document.getElementById('fechaPicaso').value + ' + ' + (c.plazoDias||30) + ' días = Vence ' + document.getElementById('vencimiento').value;
+}
+async function agregarDeuda(){
+  let idx = document.getElementById('selectDeuda').value, c = clientes[idx]; if(!c) return alert('Elegí cliente');
+  let con = document.getElementById('concepto').value.trim(), m = parseFloat(document.getElementById('monto').value);
+  let fechaP = document.getElementById('fechaPicaso').value || aFechaLocal(new Date());
+  let v = document.getElementById('vencimiento').value || fechaMasDias(c.plazoDias||30, fechaP);
+  if(!con || !m) return alert('Falta concepto o monto');
+  let nuevoHistorial = [...(c.historial||[]), {tipo:'DEUDA', concepto:con, monto:m, fecha:new Date().toLocaleDateString('es-AR'), fechaPicaso:fechaP, vencimiento:v}];
+  await db.collection('clientes').doc(c.id).update({total:(c.total||0)+m, historial:nuevoHistorial});
+  document.getElementById('concepto').value=''; document.getElementById('monto').value=''; document.getElementById('fechaPicaso').value=aFechaLocal(new Date());
+}
+async function pagar(){
+  let idx = document.getElementById('selectPago').value, c = clientes[idx]; if(!c) return alert('Elegí cliente');
+  let p = parseFloat(document.getElementById('pago').value); if(!p) return alert('Pone monto');
+  let metodo = document.getElementById('metodoPago').value, nota = document.getElementById('notaPago').value.trim();
+  let nuevoHistorial = [...(c.historial||[]), {tipo:'PAGO', concepto:'Pago recibido', monto:p, metodo, nota, foto:fotoTemporal||'', fecha:new Date().toLocaleDateString('es-AR'), vencimiento:''}];
+  await db.collection('clientes').doc(c.id).update({pagado:(c.pagado||0)+p, historial:nuevoHistorial});
+  document.getElementById('pago').value=''; document.getElementById('notaPago').value=''; fotoTemporal=''; document.getElementById('previewFoto').style.display='none'; document.getElementById('fotoPago').value='';
+}
+function previsualizarFoto(e){
+  let f=e.target.files[0]; if(!f) return;
+  let r=new FileReader(); r.onload=(ev)=>{ let img=new Image(); img.onload=()=>{ let max=900,w=img.width,h=img.height; if(w>max){h=h*max/w;w=max;} let cv=document.createElement('canvas'); cv.width=w; cv.height=h; cv.getContext('2d').drawImage(img,0,0,w,h); fotoTemporal=cv.toDataURL('image/jpeg',0.7); let p=document.getElementById('previewFoto'); p.src=fotoTemporal; p.style.display='block'; }; img.src=ev.target.result; }; r.readAsDataURL(f);
+}
+function abrirFoto(src){ document.getElementById('modalImg').src=src; document.getElementById('modalFoto').style.display='flex'; }
+function cerrarModal(){ document.getElementById('modalFoto').style.display='none'; }
+function toggleHistorial(id){ mostrarTodo[id]=!mostrarTodo[id]; render(); }
+async function borrarCliente(id){ if(!esAdmin) return alert('Solo admin puede borrar'); if(confirm('¿Borrar cliente?')) await db.collection('clientes').doc(id).delete(); }
+async function cambiarVendedor(id){
+  if(!esAdmin) return;
+  let nuevo = prompt('¿A qué vendedor pasa este cliente? Escribí: Pablo, Joaquin, Pedro o Sin vendedor');
+  if(!nuevo) return;
+  let mapInv = {'pablo':'pablo@tahity.com','joaquin':'joaquin@tahity.com','pedro':'pedro@tahity.com','sin vendedor':'Sin vendedor'};
+  let clave = mapInv[nuevo.trim().toLowerCase()]; if(!clave) return alert('Escribí Pablo, Joaquin, Pedro o Sin vendedor');
+  await db.collection('clientes').doc(id).update({vendedor:clave});
+}
+
+function render(){
+  let hoy = aFechaLocal(new Date());
+  let ordenados = [...clientes].sort((a,b)=>{
+    let debeA = (a.total||0)-(a.pagado||0), debeB = (b.total||0)-(b.pagado||0);
+    if(debeA<=0 && debeB>0) return 1; if(debeB<=0 && debeA>0) return -1;
+    let va = [...(a.historial||[])].reverse().find(h=>h.tipo==='DEUDA')?.vencimiento || '9999';
+    let vb = [...(b.historial||[])].reverse().find(h=>h.tipo==='DEUDA')?.vencimiento || '9999';
+    return va.localeCompare(vb);
+  });
+  let totalDebe = clientes.reduce((s,c)=>s+((c.total||0)-(c.pagado||0)),0);
+  document.getElementById('total').innerText = 'Total a cobrar: $' + totalDebe.toLocaleString();
+  let textoD = document.getElementById('buscarDeuda').value, textoP = document.getElementById('buscarPago').value;
+  let fD = ordenados.map((c,i)=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoD));
+  let fP = ordenados.map((c,i)=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoP));
+  document.getElementById('selectDeuda').innerHTML = fD.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${((x.c.total||0)-(x.c.pagado||0)).toLocaleString()}</option>`).join('') || '<option value="">Sin clientes</option>';
+  document.getElementById('selectPago').innerHTML = fP.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${((x.c.total||0)-(x.c.pagado||0)).toLocaleString()}</option>`).join('') || '<option value="">Sin clientes</option>';
+  if(!document.getElementById('fechaPicaso').value) document.getElementById('fechaPicaso').value = aFechaLocal(new Date());
+
+  document.getElementById('lista').innerHTML = ordenados.map(c=>{
+    let debe = (c.total||0)-(c.pagado||0);
+    let ultima = [...(c.historial||[])].reverse().find(h=>h.tipo==='DEUDA');
+    let vencido = ultima && ultima.vencimiento && ultima.vencimiento < hoy && debe>0;
+    let hist = [...(c.historial||[])].reverse();
+    let verTodo = mostrarTodo[c.id];
+    let aMostrar = verTodo ? hist : hist.slice(0,5);
+    let histHtml = aMostrar.map(h=>{
+      if(h.tipo==='DEUDA') return `<div class="mov"><div class="mov-top"><b>🛒 DEUDA - ${h.concepto}</b><span class="mov-monto" style="color:#ea580c">+$${h.monto.toLocaleString()}</span></div><div class="mov-det">📅 Cargada: ${h.fecha}<br>🧾 Boleta Picaso: ${h.fechaPicaso||h.fecha}<br>⏰ Vence: ${h.vencimiento||'Sin fecha'}</div></div>`;
+      let met = h.metodo||'Efectivo';
+      return `<div class="mov pagoMov"><div class="mov-top"><b>${iconoMetodo(met)} PAGO</b><span class="mov-monto" style="color:#16a34a">-$${h.monto.toLocaleString()}</span></div><div class="mov-det">📅 ${h.fecha}<br>💳 ${iconoMetodo(met)} ${met}<br>${h.nota?'📝 '+h.nota+'<br>':''}</div>${h.foto?`<img src="${h.foto}" class="thumb" onclick="abrirFoto('${h.foto}')">`:''}</div>`;
+    }).join('');
+    return `<div class="card"><div class="row"><b>${c.nombre}</b><span><span class="badge vendedor ${nombreVendedor(c.vendedor)}">👤 ${nombreVendedor(c.vendedor)}</span> <span class="badge ${debe<=0?'ok':''} ${vencido?'vencido':''}">${debe<=0?'AL DÍA':vencido?'VENCIDO':'DEBE'}</span></span></div>
+    <div class="small">${c.telefono||''} • Plazo: ${c.plazoDias} días • ${c.historial?.length||0} movimientos</div>
+    <div class="row"><span>Total: $${(c.total||0).toLocaleString()}</span><span>Pagado: $${(c.pagado||0).toLocaleString()}</span></div>
+    <div class="${debe>0?'debe':'pago'}">Saldo: $${debe.toLocaleString()}</div>
+    <div><b>📋 Seguimiento:</b><br><br>${histHtml||'<span class="small">Sin movimientos</span>'}</div>
+    ${(c.historial?.length||0)>5?`<button onclick="toggleHistorial('${c.id}')" style="background:#f1f5f9;color:#111">${verTodo?'Ver menos ▲':'Ver todos ▼'}</button>`:''}
+    <div class="flex"><button class="btn-green" onclick="window.open('https://wa.me/?text='+encodeURIComponent('Hola ${c.nombre}, te queda un saldo de $${debe.toLocaleString()}'),'_blank')">WhatsApp</button>${esAdmin?`<button class="btn-blue" onclick="cambiarVendedor('${c.id}')">Cambiar vendedor</button><button class="btn-red" onclick="borrarCliente('${c.id}')">Borrar</button>`:''}</div></div>`;
+  }).join('') || '<p style="text-align:center">Sin clientes todavía. El admin tiene que crear el primero.</p>';
+}
+</script>
+</body>
+</html>
