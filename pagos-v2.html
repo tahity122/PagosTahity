@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pagos Clientes v2.2 - Tahity</title>
+<title>Pagos Clientes v2.3 - Tahity</title>
 <style>
   body{font-family:system-ui;background:#f1f5f9;margin:0;padding:16px;color:#111}
   .wrap{max-width:650px;margin:0 auto}
@@ -34,6 +34,12 @@
   .modal button{position:absolute;top:12px;right:12px;width:auto;padding:8px 14px}
   .buscador{position:relative}.buscador input{padding-left:38px;background:#f8fafc}.buscador span{position:absolute;left:12px;top:50%;transform:translateY(-50%)}
   .hidden{display:none}
+  .filtros{display:flex;gap:8px;flex-wrap:wrap}
+  .filtros button{flex:1;min-width:80px;background:#e2e8f0;color:#111;padding:10px 6px;font-size:13px}
+  .filtros button.activo{background:#111;color:#fff}
+  .filtros button.activo-pablo{background:#2563eb;color:#fff}
+  .filtros button.activo-joaquin{background:#7c3aed;color:#fff}
+  .filtros button.activo-pedro{background:#ea580c;color:#fff}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -41,7 +47,7 @@
 </head>
 <body>
 <div class="wrap">
-<h1>💰 Pagos Clientes v2.2 - Tahity</h1>
+<h1>💰 Pagos Clientes v2.3 - Tahity</h1>
 
 <div class="card" id="loginCard">
   <h3>Iniciar sesión</h3>
@@ -54,6 +60,20 @@
 
 <div id="app" class="hidden">
   <div class="card"><div class="row"><b id="quienSoy">...</b><button onclick="logout()" style="width:auto;padding:8px 14px;background:#ef4444">Salir</button></div><p class="small" id="infoRol"></p></div>
+
+  <div class="card" id="cardFiltros">
+    <h3>Filtrar por vendedor</h3>
+    <p class="small">Tocá un vendedor para que en Deuda, Pago y en la lista solo aparezcan sus clientes.</p>
+    <div class="filtros">
+      <button id="btn-TODOS" class="activo" onclick="setFiltroVendedor('TODOS')">👥 TODOS</button>
+      <button id="btn-PABLO" onclick="setFiltroVendedor('pablo@tahity.com')">👤 PABLO</button>
+      <button id="btn-JOAQUIN" onclick="setFiltroVendedor('joaquin@tahity.com')">👤 JOAQUIN</button>
+      <button id="btn-PEDRO" onclick="setFiltroVendedor('pedro@tahity.com')">👤 PEDRO</button>
+      <button id="btn-SIN" onclick="setFiltroVendedor('Sin vendedor')">SIN VENDEDOR</button>
+    </div>
+    <p class="small" id="textoFiltro">Mostrando: TODOS los clientes</p>
+  </div>
+
   <div class="card total" id="total">Total a cobrar: $0</div>
 
   <div class="card" id="cardCrearCliente">
@@ -135,6 +155,7 @@ let usuarioActual = null;
 let esAdmin = false;
 let fotoTemporal = '';
 let mostrarTodo = {};
+let filtroVendedor = 'TODOS';
 
 const mapaVendedor = {
   'pablo@tahity.com': 'Pablo',
@@ -143,6 +164,20 @@ const mapaVendedor = {
   'Sin vendedor': 'Sin vendedor'
 };
 function nombreVendedor(email){ return mapaVendedor[email] || email; }
+
+function setFiltroVendedor(v){
+  filtroVendedor = v;
+  // Pintar botón activo
+  document.querySelectorAll('.filtros button').forEach(b=>{ b.classList.remove('activo','activo-pablo','activo-joaquin','activo-pedro'); });
+  let texto = 'Mostrando: ';
+  if(v==='TODOS'){ document.getElementById('btn-TODOS').classList.add('activo'); texto+='TODOS los clientes'; }
+  if(v==='pablo@tahity.com'){ document.getElementById('btn-PABLO').classList.add('activo-pablo'); texto+='Solo PABLO'; }
+  if(v==='joaquin@tahity.com'){ document.getElementById('btn-JOAQUIN').classList.add('activo-joaquin'); texto+='Solo JOAQUIN'; }
+  if(v==='pedro@tahity.com'){ document.getElementById('btn-PEDRO').classList.add('activo-pedro'); texto+='Solo PEDRO'; }
+  if(v==='Sin vendedor'){ document.getElementById('btn-SIN').classList.add('activo'); texto+='Solo SIN VENDEDOR'; }
+  document.getElementById('textoFiltro').innerText = texto;
+  render();
+}
 
 async function login(){
   document.getElementById('loginError').innerText = 'Entrando...';
@@ -162,8 +197,9 @@ auth.onAuthStateChanged((user)=>{
   document.getElementById('loginCard').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('quienSoy').innerText = 'Conectado como: ' + user.email;
-  document.getElementById('infoRol').innerText = esAdmin ? 'Rol: ADMINISTRADOR - Ves todos los clientes y sos el único que puede crear clientes. Podés abrir esta cuenta en 3 celulares a la vez.' : 'Rol: VENDEDOR ' + nombreVendedor(user.email) + ' - Solo ves tus clientes. Si el admin te asigna un cliente nuevo, te aparece acá solo.';
+  document.getElementById('infoRol').innerText = esAdmin ? 'Rol: ADMINISTRADOR - Ves todos los clientes y sos el único que puede crear clientes.' : 'Rol: VENDEDOR ' + nombreVendedor(user.email) + ' - Solo ves tus clientes.';
   document.getElementById('cardCrearCliente').style.display = esAdmin ? 'block' : 'none';
+  document.getElementById('cardFiltros').style.display = esAdmin ? 'block' : 'none';
   db.collection('clientes').onSnapshot((snap)=>{
     clientes = snap.docs.map(d=>({id:d.id, ...d.data()}));
     if(!esAdmin) clientes = clientes.filter(c=>c.vendedor === user.email);
@@ -187,13 +223,15 @@ async function agregarCliente(){
   }catch(e){ alert('Error creando cliente: ' + e.message); }
 }
 function actualizarVencimiento(){
-  let idx = document.getElementById('selectDeuda').value; let c = clientes[idx]; if(!c) return;
+  let idx = document.getElementById('selectDeuda').value; let c = clientes.find(x=>clientes.indexOf(x)==idx) || clientes[idx]; 
+  // Buscar cliente real por indice global guardado en el select
+  let realIdx = parseInt(idx); c = clientes[realIdx]; if(!c) return;
   if(!document.getElementById('fechaPicaso').value) document.getElementById('fechaPicaso').value = aFechaLocal(new Date());
   document.getElementById('vencimiento').value = fechaMasDias(c.plazoDias||30, document.getElementById('fechaPicaso').value);
   document.getElementById('infoPlazo').innerText = 'Boleta Picaso: ' + document.getElementById('fechaPicaso').value + ' + ' + (c.plazoDias||30) + ' días = Vence ' + document.getElementById('vencimiento').value;
 }
 async function agregarDeuda(){
-  let idx = document.getElementById('selectDeuda').value, c = clientes[idx]; if(!c) return alert('Elegí cliente');
+  let idx = document.getElementById('selectDeuda').value, c = clientes[parseInt(idx)]; if(!c) return alert('Elegí cliente');
   let con = document.getElementById('concepto').value.trim(), m = parseFloat(document.getElementById('monto').value);
   let fechaP = document.getElementById('fechaPicaso').value || aFechaLocal(new Date());
   let v = document.getElementById('vencimiento').value || fechaMasDias(c.plazoDias||30, fechaP);
@@ -203,7 +241,7 @@ async function agregarDeuda(){
   document.getElementById('concepto').value=''; document.getElementById('monto').value=''; document.getElementById('fechaPicaso').value=aFechaLocal(new Date());
 }
 async function pagar(){
-  let idx = document.getElementById('selectPago').value, c = clientes[idx]; if(!c) return alert('Elegí cliente');
+  let idx = document.getElementById('selectPago').value, c = clientes[parseInt(idx)]; if(!c) return alert('Elegí cliente');
   let p = parseFloat(document.getElementById('pago').value); if(!p) return alert('Pone monto');
   let metodo = document.getElementById('metodoPago').value, nota = document.getElementById('notaPago').value.trim();
   let nuevoHistorial = [...(c.historial||[]), {tipo:'PAGO', concepto:'Pago recibido', monto:p, metodo, nota, foto:fotoTemporal||'', fecha:new Date().toLocaleDateString('es-AR'), vencimiento:''}];
@@ -229,20 +267,25 @@ async function cambiarVendedor(id){
 
 function render(){
   let hoy = aFechaLocal(new Date());
-  let ordenados = [...clientes].sort((a,b)=>{
+  // FILTRO POR VENDEDOR - esto es lo nuevo
+  let base = clientes;
+  if(filtroVendedor !== 'TODOS'){
+    base = clientes.filter(c=>c.vendedor === filtroVendedor);
+  }
+  let ordenados = [...base].sort((a,b)=>{
     let debeA = (a.total||0)-(a.pagado||0), debeB = (b.total||0)-(b.pagado||0);
     if(debeA<=0 && debeB>0) return 1; if(debeB<=0 && debeA>0) return -1;
     let va = [...(a.historial||[])].reverse().find(h=>h.tipo==='DEUDA')?.vencimiento || '9999';
     let vb = [...(b.historial||[])].reverse().find(h=>h.tipo==='DEUDA')?.vencimiento || '9999';
     return va.localeCompare(vb);
   });
-  let totalDebe = clientes.reduce((s,c)=>s+((c.total||0)-(c.pagado||0)),0);
-  document.getElementById('total').innerText = 'Total a cobrar: $' + totalDebe.toLocaleString();
+  let totalDebe = base.reduce((s,c)=>s+((c.total||0)-(c.pagado||0)),0);
+  document.getElementById('total').innerText = (filtroVendedor==='TODOS' ? 'Total a cobrar: $' : 'Total a cobrar ('+nombreVendedor(filtroVendedor)+'): $') + totalDebe.toLocaleString();
   let textoD = document.getElementById('buscarDeuda').value, textoP = document.getElementById('buscarPago').value;
-  let fD = ordenados.map((c,i)=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoD));
-  let fP = ordenados.map((c,i)=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoP));
-  document.getElementById('selectDeuda').innerHTML = fD.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${((x.c.total||0)-(x.c.pagado||0)).toLocaleString()}</option>`).join('') || '<option value="">Sin clientes</option>';
-  document.getElementById('selectPago').innerHTML = fP.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${((x.c.total||0)-(x.c.pagado||0)).toLocaleString()}</option>`).join('') || '<option value="">Sin clientes</option>';
+  let fD = ordenados.map((c)=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoD));
+  let fP = ordenados.map((c)=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoP));
+  document.getElementById('selectDeuda').innerHTML = fD.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${((x.c.total||0)-(x.c.pagado||0)).toLocaleString()}</option>`).join('') || '<option value="">Sin clientes de este vendedor</option>';
+  document.getElementById('selectPago').innerHTML = fP.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${((x.c.total||0)-(x.c.pagado||0)).toLocaleString()}</option>`).join('') || '<option value="">Sin clientes de este vendedor</option>';
   if(!document.getElementById('fechaPicaso').value) document.getElementById('fechaPicaso').value = aFechaLocal(new Date());
 
   document.getElementById('lista').innerHTML = ordenados.map(c=>{
@@ -264,7 +307,7 @@ function render(){
     <div><b>📋 Seguimiento:</b><br><br>${histHtml||'<span class="small">Sin movimientos</span>'}</div>
     ${(c.historial?.length||0)>5?`<button onclick="toggleHistorial('${c.id}')" style="background:#f1f5f9;color:#111">${verTodo?'Ver menos ▲':'Ver todos ▼'}</button>`:''}
     <div class="flex"><button class="btn-green" onclick="window.open('https://wa.me/?text='+encodeURIComponent('Hola ${c.nombre}, te queda un saldo de $${debe.toLocaleString()}'),'_blank')">WhatsApp</button>${esAdmin?`<button class="btn-blue" onclick="cambiarVendedor('${c.id}')">Cambiar vendedor</button><button class="btn-red" onclick="borrarCliente('${c.id}')">Borrar</button>`:''}</div></div>`;
-  }).join('') || '<p style="text-align:center">Sin clientes todavía. El admin tiene que crear el primero.</p>';
+  }).join('') || '<p style="text-align:center">Sin clientes de este vendedor todavía.</p>';
 }
 </script>
 </body>
