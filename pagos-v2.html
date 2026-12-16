@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pagos Clientes v3.0 - Tahity</title>
+<title>Pagos Clientes v3.1 - Tahity</title>
 <style>
   body{font-family:system-ui;background:#f1f5f9;margin:0;padding:16px;color:#111}
   .wrap{max-width:680px;margin:0 auto}
@@ -11,7 +11,7 @@
   .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #0001}
   input,select{width:100%;padding:10px;margin:6px 0;border:1px solid #ddd;border-radius:10px;box-sizing:border-box;font-size:15px}
   button{width:100%;padding:11px;border:0;border-radius:10px;background:#111;color:#fff;font-weight:700;font-size:15px;margin-top:6px;cursor:pointer}
-  .btn-green{background:#16a34a}.btn-red{background:#ef4444}.btn-blue{background:#2563eb}.btn-orange{background:#ea580c}.btn-purple{background:#7c3aed}.btn-gray{background:#64748b}
+  .btn-green{background:#16a34a}.btn-red{background:#ef4444}.btn-blue{background:#2563eb}.btn-orange{background:#ea580c}.btn-purple{background:#7c3aed}
   .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
   .debe{color:#dc2626;font-weight:800}.pago{color:#16a34a;font-weight:800}
   .badge{font-size:12px;padding:4px 8px;border-radius:20px;background:#fee2e2}
@@ -46,6 +46,13 @@
   .boleta.pagada{border-color:#16a34a;background:#f0fdf4}
   .boleta.vencida{border-color:#ef4444;background:#fef2f2}
   .boletaHead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .navVistas{display:flex;gap:8px;margin-bottom:12px}
+  .navVistas button{flex:1;padding:14px 6px;font-size:14px;background:#e2e8f0;color:#111}
+  .navVistas button.activo{background:#111;color:#fff}
+  .navVistas button.activo-verificar{background:#eab308;color:#111;border:2px solid #111}
+  .badgeCount{background:#ef4444;color:#fff;padding:2px 8px;border-radius:20px;font-size:13px;margin-left:4px}
+  .badgeCount.ok{background:#16a34a}
+  .pendGrande{background:#fff;border:2px solid #eab308;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #0001}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -53,7 +60,7 @@
 </head>
 <body>
 <div class="wrap">
-<h1>💰 Pagos Clientes v3.0 - Tahity</h1>
+<h1>💰 Pagos Clientes v3.1 - Tahity</h1>
 
 <div class="card" id="loginCard">
   <h3>Iniciar sesión</h3>
@@ -67,6 +74,13 @@
 <div id="app" class="hidden">
   <div class="card"><div class="row"><b id="quienSoy">...</b><button onclick="logout()" style="width:auto;padding:8px 14px;background:#ef4444">Salir</button></div><p class="small" id="infoRol"></p></div>
 
+  <!-- NAVEGACION PRINCIPAL - BIEN ARRIBA -->
+  <div class="navVistas">
+    <button id="btnVistaClientes" class="activo" onclick="setVista('clientes')">📋 CLIENTES</button>
+    <button id="btnVistaVerificar" onclick="setVista('verificar')">⏳ VERIFICAR PAGOS <span id="countPendientes" class="badgeCount ok">0</span></button>
+  </div>
+
+  <!-- FILTRO POR VENDEDOR - SIEMPRE VISIBLE EN LAS 2 VISTAS -->
   <div class="card" id="cardFiltros">
     <h3>Filtrar por vendedor</h3>
     <div class="filtros">
@@ -79,79 +93,87 @@
     <p class="small" id="textoFiltro">Mostrando: TODOS los clientes</p>
   </div>
 
-  <div class="card total" id="total">Total a cobrar: $0</div>
+  <!-- ========== VISTA 1: CLIENTES ========== -->
+  <div id="vistaClientes">
+    <div class="card total" id="total">Total a cobrar: $0</div>
 
-  <div class="card pendCard" id="cardPendientes" style="display:none">
-    <h3>⏳ Pagos pendientes de verificar (solo Admin)</h3>
-    <p class="small">Estos pagos todavía NO se descontaron. Verificá que la plata haya entrado y tocá Verificar.</p>
-    <div id="listaPendientes"></div>
+    <div class="card" id="cardCrearCliente">
+      <h3>1. Crear cliente (solo Admin)</h3>
+      <input id="nombreNuevo" placeholder="Nombre del cliente">
+      <input id="telefonoNuevo" placeholder="Teléfono / WhatsApp">
+      <label>Plazo en días</label>
+      <input id="plazoNuevo" type="number" value="30">
+      <label>¿De qué vendedor es?</label>
+      <select id="vendedorNuevo">
+        <option value="pablo@tahity.com">1. Pablo</option>
+        <option value="joaquin@tahity.com">2. Joaquin</option>
+        <option value="pedro@tahity.com">3. Pedro</option>
+        <option value="Sin vendedor">4. Sin vendedor</option>
+      </select>
+      <button onclick="agregarCliente()">Crear cliente</button>
+    </div>
+
+    <div class="card destacado">
+      <h3>2. Nueva deuda / Boleta de Picaso</h3>
+      <div class="buscador"><span>🔍</span><input id="buscarDeuda" placeholder="Buscar cliente..." oninput="render()"></div>
+      <select id="selectDeuda" onchange="actualizarVencimiento()"></select>
+      <label>N° de Boleta Picaso *</label>
+      <input id="numeroBoleta" placeholder="Ej: 001234">
+      <input id="concepto" placeholder="Detalle opcional: ej. Mercadería">
+      <input id="monto" type="number" placeholder="Monto $">
+      <label>¿Cuándo se hizo la boleta en Picaso?</label>
+      <input id="fechaPicaso" type="date" onchange="actualizarVencimiento()">
+      <label>Vencimiento</label>
+      <input id="vencimiento" type="date">
+      <p class="small" id="infoPlazo"></p>
+      <button class="btn-orange" onclick="agregarDeuda()">Cargar deuda por boleta</button>
+    </div>
+
+    <div class="card">
+      <h3>3. Registrar pago (queda en verificación)</h3>
+      <div class="buscador"><span>🔍</span><input id="buscarPago" placeholder="Buscar cliente..." oninput="render()"></div>
+      <select id="selectPago" onchange="actualizarBoletasPago()"></select>
+      <label>¿De qué boleta está pagando? *</label>
+      <select id="selectBoletaPago"></select>
+      <p class="small" id="infoBoletaPago"></p>
+      <input id="pago" type="number" placeholder="Monto que pagó $">
+      <label>¿Cómo pagó?</label>
+      <select id="metodoPago">
+        <option value="Efectivo">💵 Efectivo</option>
+        <option value="Transferencia">🏦 Transferencia</option>
+        <option value="Mercado Pago">📱 Mercado Pago</option>
+        <option value="Tarjeta">💳 Tarjeta</option>
+        <option value="Cheque">🧾 Cheque</option>
+        <option value="Otro">Otro</option>
+      </select>
+      <input id="notaPago" placeholder="Nota: Banco, N° comprobante...">
+      <label>Comprobante / Foto (muy importante para verificar)</label>
+      <button type="button" class="btn-purple" onclick="document.getElementById('fotoPago').click()">📎 Adjuntar comprobante</button>
+      <input type="file" id="fotoPago" accept="image/*" style="display:none" onchange="previsualizarFoto(event)">
+      <img id="previewFoto" class="preview">
+      <button class="btn-green" onclick="pagar()">Enviar pago a verificación ⏳</button>
+      <p class="small">Este pago NO se descuenta hasta que el Admin lo verifique.</p>
+    </div>
+
+    <div class="card">
+      <h3>🔍 Buscar cliente / Boleta</h3>
+      <input id="buscarGeneral" placeholder="Buscar por nombre, teléfono o N° de boleta..." oninput="render()">
+    </div>
+
+    <div id="lista"></div>
   </div>
 
-  <div class="card" id="cardCrearCliente">
-    <h3>1. Crear cliente (solo Admin)</h3>
-    <input id="nombreNuevo" placeholder="Nombre del cliente">
-    <input id="telefonoNuevo" placeholder="Teléfono / WhatsApp">
-    <label>Plazo en días</label>
-    <input id="plazoNuevo" type="number" value="30">
-    <label>¿De qué vendedor es?</label>
-    <select id="vendedorNuevo">
-      <option value="pablo@tahity.com">1. Pablo</option>
-      <option value="joaquin@tahity.com">2. Joaquin</option>
-      <option value="pedro@tahity.com">3. Pedro</option>
-      <option value="Sin vendedor">4. Sin vendedor</option>
-    </select>
-    <button onclick="agregarCliente()">Crear cliente</button>
+  <!-- ========== VISTA 2: VERIFICAR PAGOS - SOLO PENDIENTES ========== -->
+  <div id="vistaVerificar" class="hidden">
+    <div class="card total" id="totalPendientesVista">⏳ Total en verificación: $0</div>
+    <div class="card" style="background:#fefce8;border:2px solid #eab308">
+      <h3>⏳ Pagos pendientes de verificar</h3>
+      <p class="small">Solo se muestran los pagos que todavía NO verificaste. Usá los botones de arriba para filtrar por vendedor. Cuando verificás uno, desaparece de acá y se descuenta de la boleta.</p>
+      <p class="small" id="infoVistaVerificar"></p>
+    </div>
+    <div id="listaPendientesGrande"></div>
   </div>
 
-  <div class="card destacado">
-    <h3>2. Nueva deuda / Boleta de Picaso</h3>
-    <div class="buscador"><span>🔍</span><input id="buscarDeuda" placeholder="Buscar cliente..." oninput="render()"></div>
-    <select id="selectDeuda" onchange="actualizarVencimiento()"></select>
-    <label>N° de Boleta Picaso * (es lo que identifica la deuda)</label>
-    <input id="numeroBoleta" placeholder="Ej: 001234">
-    <input id="concepto" placeholder="Detalle opcional: ej. Mercadería">
-    <input id="monto" type="number" placeholder="Monto $">
-    <label>¿Cuándo se hizo la boleta en Picaso?</label>
-    <input id="fechaPicaso" type="date" onchange="actualizarVencimiento()">
-    <label>Vencimiento</label>
-    <input id="vencimiento" type="date">
-    <p class="small" id="infoPlazo"></p>
-    <button class="btn-orange" onclick="agregarDeuda()">Cargar deuda por boleta</button>
-  </div>
-
-  <div class="card">
-    <h3>3. Registrar pago (queda en verificación)</h3>
-    <div class="buscador"><span>🔍</span><input id="buscarPago" placeholder="Buscar cliente..." oninput="render()"></div>
-    <select id="selectPago" onchange="actualizarBoletasPago()"></select>
-    <label>¿De qué boleta está pagando? *</label>
-    <select id="selectBoletaPago"></select>
-    <p class="small" id="infoBoletaPago"></p>
-    <input id="pago" type="number" placeholder="Monto que pagó $">
-    <label>¿Cómo pagó?</label>
-    <select id="metodoPago">
-      <option value="Efectivo">💵 Efectivo</option>
-      <option value="Transferencia">🏦 Transferencia</option>
-      <option value="Mercado Pago">📱 Mercado Pago</option>
-      <option value="Tarjeta">💳 Tarjeta</option>
-      <option value="Cheque">🧾 Cheque</option>
-      <option value="Otro">Otro</option>
-    </select>
-    <input id="notaPago" placeholder="Nota: Banco, N° comprobante...">
-    <label>Comprobante / Foto (muy importante para verificar)</label>
-    <button type="button" class="btn-purple" onclick="document.getElementById('fotoPago').click()">📎 Adjuntar comprobante</button>
-    <input type="file" id="fotoPago" accept="image/*" style="display:none" onchange="previsualizarFoto(event)">
-    <img id="previewFoto" class="preview">
-    <button class="btn-green" onclick="pagar()">Enviar pago a verificación ⏳</button>
-    <p class="small">Este pago NO se descuenta hasta que el Admin lo verifique. Al vendedor le va a aparecer como "En verificación".</p>
-  </div>
-
-  <div class="card">
-    <h3>🔍 Buscar cliente / Boleta</h3>
-    <input id="buscarGeneral" placeholder="Buscar por nombre, teléfono o N° de boleta..." oninput="render()">
-    <p class="small">Si escribís un N° de boleta, por ejemplo 001234, te muestra solo ese cliente y esa boleta.</p>
-  </div>
-
-  <div id="lista"></div>
 </div>
 </div>
 
@@ -175,12 +197,22 @@ let esAdmin = false;
 let fotoTemporal = '';
 let mostrarTodo = {};
 let filtroVendedor = 'TODOS';
+let vistaActual = 'clientes';
 const mapaVendedor = {'pablo@tahity.com':'Pablo','joaquin@tahity.com':'Joaquin','pedro@tahity.com':'Pedro','Sin vendedor':'Sin vendedor'};
 function nombreVendedor(e){ return mapaVendedor[e]||e; }
 function genId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function saldoBoleta(b){ return (b.monto||0) - (b.pagadoVerificado||0); }
 function pendienteBoleta(b, pagos){ return pagos.filter(p=>p.boletaId===b.id && p.estado==='PENDIENTE').reduce((s,p)=>s+p.monto,0); }
 
+function setVista(v){
+  vistaActual=v;
+  document.getElementById('vistaClientes').classList.toggle('hidden', v!=='clientes');
+  document.getElementById('vistaVerificar').classList.toggle('hidden', v!=='verificar');
+  document.getElementById('btnVistaClientes').classList.toggle('activo', v==='clientes');
+  document.getElementById('btnVistaVerificar').classList.toggle('activo-verificar', v==='verificar');
+  document.getElementById('btnVistaVerificar').classList.toggle('activo', v==='verificar');
+  render();
+}
 function setFiltroVendedor(v){
   filtroVendedor=v;
   document.querySelectorAll('.filtros button').forEach(b=>{b.classList.remove('activo','activo-pablo','activo-joaquin','activo-pedro');});
@@ -199,27 +231,13 @@ async function login(){
   catch(e){ document.getElementById('loginError').innerText='Email o contraseña incorrectos'; }
 }
 async function logout(){ await auth.signOut(); }
-
 function migrarCliente(c){
-  // Si ya tiene formato nuevo, no tocar
   if(c.deudas) return c;
   let deudas=[], pagos=[];
-  (c.historial||[]).forEach(h=>{
-    if(h.tipo==='DEUDA'){
-      deudas.push({id:genId(), boleta:h.concepto||'Sin N°', detalle:h.concepto||'', monto:h.monto||0, pagadoVerificado:0, fecha:h.fecha||'', fechaPicaso:h.fechaPicaso||'', vencimiento:h.vencimiento||''});
-    }
-  });
-  // Los pagos viejos se consideran VERIFICADOS y se descuentan de la primera boleta con saldo
-  (c.historial||[]).forEach(h=>{
-    if(h.tipo==='PAGO'){
-      let p={id:genId(), boletaId:deudas[0]?.id||'', monto:h.monto||0, metodo:h.metodo||'Efectivo', nota:h.nota||'', foto:h.foto||'', fecha:h.fecha||'', estado:'VERIFICADO', vendedor:c.vendedor||''};
-      pagos.push(p);
-      if(deudas[0]) deudas[0].pagadoVerificado=(deudas[0].pagadoVerificado||0)+h.monto;
-    }
-  });
+  (c.historial||[]).forEach(h=>{ if(h.tipo==='DEUDA'){ deudas.push({id:genId(), boleta:h.concepto||'Sin N°', detalle:h.concepto||'', monto:h.monto||0, pagadoVerificado:0, fecha:h.fecha||'', fechaPicaso:h.fechaPicaso||'', vencimiento:h.vencimiento||''}); } });
+  (c.historial||[]).forEach(h=>{ if(h.tipo==='PAGO'){ let p={id:genId(), boletaId:deudas[0]?.id||'', boletaNumero:deudas[0]?.boleta||'', monto:h.monto||0, metodo:h.metodo||'Efectivo', nota:h.nota||'', foto:h.foto||'', fecha:h.fecha||'', estado:'VERIFICADO', vendedor:c.vendedor||''}; pagos.push(p); if(deudas[0]) deudas[0].pagadoVerificado=(deudas[0].pagadoVerificado||0)+h.monto; } });
   return {...c, deudas, pagos, historial:[]};
 }
-
 auth.onAuthStateChanged((user)=>{
   usuarioActual=user;
   if(!user){ document.getElementById('loginCard').classList.remove('hidden'); document.getElementById('app').classList.add('hidden'); return; }
@@ -227,22 +245,19 @@ auth.onAuthStateChanged((user)=>{
   document.getElementById('loginCard').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('quienSoy').innerText='Conectado como: '+user.email;
-  document.getElementById('infoRol').innerText = esAdmin ? 'Rol: ADMINISTRADOR - Solo vos podés verificar pagos. Tenés la última palabra.' : 'Rol: VENDEDOR '+nombreVendedor(user.email)+' - Tus pagos quedan en verificación hasta que el Admin los apruebe.';
+  document.getElementById('infoRol').innerText = esAdmin ? 'Rol: ADMINISTRADOR - Solo vos podés verificar pagos.' : 'Rol: VENDEDOR '+nombreVendedor(user.email)+' - Tus pagos quedan en verificación hasta que el Admin los apruebe.';
   document.getElementById('cardCrearCliente').style.display = esAdmin ? 'block':'none';
   document.getElementById('cardFiltros').style.display = esAdmin ? 'block':'none';
-  document.getElementById('cardPendientes').style.display = esAdmin ? 'block':'none';
   db.collection('clientes').onSnapshot((snap)=>{
     clientes = snap.docs.map(d=>({id:d.id, ...d.data()})).map(migrarCliente);
     if(!esAdmin) clientes = clientes.filter(c=>c.vendedor===user.email);
-    render();
-    actualizarBoletasPago();
+    render(); actualizarBoletasPago();
   });
 });
 function aFechaLocal(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function fechaMasDias(dias, desde){ let d = desde ? new Date(desde+'T12:00:00') : new Date(); d.setDate(d.getDate()+dias); return aFechaLocal(d); }
 function iconoMetodo(m){ if(m==='Efectivo') return '💵'; if(m==='Transferencia') return '🏦'; if(m==='Mercado Pago') return '📱'; if(m==='Tarjeta') return '💳'; if(m==='Cheque') return '🧾'; return '💰'; }
 function coincide(c, texto){ if(!texto) return true; texto=texto.toLowerCase(); return (c.nombre||'').toLowerCase().includes(texto) || (c.telefono||'').toLowerCase().includes(texto) || (c.deudas||[]).some(b=>(b.boleta||'').toLowerCase().includes(texto)); }
-
 async function agregarCliente(){
   if(!esAdmin) return alert('Solo el admin puede crear clientes');
   let n=document.getElementById('nombreNuevo').value.trim(), t=document.getElementById('telefonoNuevo').value.trim();
@@ -264,10 +279,9 @@ async function agregarDeuda(){
   let m=parseFloat(document.getElementById('monto').value);
   let fechaP=document.getElementById('fechaPicaso').value||aFechaLocal(new Date());
   let v=document.getElementById('vencimiento').value||fechaMasDias(c.plazoDias||30, fechaP);
-  if(!boleta) return alert('Falta el N° de Boleta. Es obligatorio para identificar la deuda.');
+  if(!boleta) return alert('Falta el N° de Boleta.');
   if(!m) return alert('Falta monto');
-  // Evitar boleta duplicada en mismo cliente
-  if((c.deudas||[]).some(b=>b.boleta===boleta)) return alert('Esa boleta ya existe para este cliente. Revisá el número.');
+  if((c.deudas||[]).some(b=>b.boleta===boleta)) return alert('Esa boleta ya existe para este cliente.');
   let nueva={id:genId(), boleta, detalle, monto:m, pagadoVerificado:0, fecha:new Date().toLocaleDateString('es-AR'), fechaPicaso:fechaP, vencimiento:v};
   await db.collection('clientes').doc(c.id).update({deudas:[...(c.deudas||[]), nueva]});
   document.getElementById('numeroBoleta').value=''; document.getElementById('concepto').value=''; document.getElementById('monto').value=''; document.getElementById('fechaPicaso').value=aFechaLocal(new Date());
@@ -286,7 +300,7 @@ async function pagar(){
   let boletaId=document.getElementById('selectBoletaPago').value; if(!boletaId) return alert('Elegí de qué boleta está pagando');
   let boleta=(c.deudas||[]).find(b=>b.id===boletaId); if(!boleta) return alert('Boleta no encontrada');
   let p=parseFloat(document.getElementById('pago').value); if(!p) return alert('Pone monto');
-  if(p>saldoBoleta(boleta)) { if(!confirm('El pago ($'+p.toLocaleString()+') es mayor que el saldo de esa boleta ($'+saldoBoleta(boleta).toLocaleString()+'). ¿Querés cargarlo igual?')) return; }
+  if(p>saldoBoleta(boleta)) { if(!confirm('El pago ($'+p.toLocaleString()+') es mayor que el saldo de esa boleta ($'+saldoBoleta(boleta).toLocaleString()+'). ¿Cargarlo igual?')) return; }
   let nuevoPago={id:genId(), boletaId, boletaNumero:boleta.boleta, monto:p, metodo:document.getElementById('metodoPago').value, nota:document.getElementById('notaPago').value.trim(), foto:fotoTemporal||'', fecha:new Date().toLocaleDateString('es-AR'), hora:new Date().toLocaleTimeString('es-AR'), estado:'PENDIENTE', vendedor:usuarioActual.email, vendedorNombre:nombreVendedor(usuarioActual.email)};
   await db.collection('clientes').doc(c.id).update({pagos:[...(c.pagos||[]), nuevoPago]});
   document.getElementById('pago').value=''; document.getElementById('notaPago').value=''; fotoTemporal=''; document.getElementById('previewFoto').style.display='none'; document.getElementById('fotoPago').value='';
@@ -300,11 +314,11 @@ async function verificarPago(clienteId, pagoId){
   let nuevasDeudas=(c.deudas||[]).map(b=> b.id===pago.boletaId ? {...b, pagadoVerificado:(b.pagadoVerificado||0)+pago.monto} : b);
   let nuevosPagos=(c.pagos||[]).map(p=> p.id===pagoId ? {...p, estado:'VERIFICADO', verificadoPor:'Admin', fechaVerificado:new Date().toLocaleDateString('es-AR')} : p);
   await db.collection('clientes').doc(clienteId).update({deudas:nuevasDeudas, pagos:nuevosPagos});
-  alert('Pago verificado ✅. Ahora sí se descontó de la boleta y al vendedor le aparece como verificado.');
+  alert('Pago verificado ✅. Ya se descontó de la boleta.');
 }
 async function rechazarPago(clienteId, pagoId){
   if(!esAdmin) return;
-  if(!confirm('¿Rechazás este pago? No se va a descontar nada y queda como no pagado.')) return;
+  if(!confirm('¿Rechazás este pago? No se va a descontar nada.')) return;
   let c=clientes.find(x=>x.id===clienteId); if(!c) return;
   let nuevosPagos=(c.pagos||[]).filter(p=>p.id!==pagoId);
   await db.collection('clientes').doc(clienteId).update({pagos:nuevosPagos});
@@ -315,7 +329,6 @@ function previsualizarFoto(e){
 }
 function abrirFoto(src){ document.getElementById('modalImg').src=src; document.getElementById('modalFoto').style.display='flex'; }
 function cerrarModal(){ document.getElementById('modalFoto').style.display='none'; }
-function toggleHistorial(id){ mostrarTodo[id]=!mostrarTodo[id]; render(); }
 async function borrarCliente(id){ if(!esAdmin) return alert('Solo admin puede borrar'); if(confirm('¿Borrar cliente?')) await db.collection('clientes').doc(id).delete(); }
 async function cambiarVendedor(id){
   if(!esAdmin) return;
@@ -328,75 +341,70 @@ function render(){
   let hoy=aFechaLocal(new Date());
   let base=clientes;
   if(filtroVendedor!=='TODOS') base=clientes.filter(c=>c.vendedor===filtroVendedor);
-  let buscarGen=document.getElementById('buscarGeneral').value||'';
-  // Total a cobrar = suma de saldos verificados (sin contar pendientes)
   let totalDebe=base.reduce((s,c)=> s + (c.deudas||[]).reduce((s2,b)=> s2+saldoBoleta(b),0),0);
   let totalPendiente=base.reduce((s,c)=> s + (c.pagos||[]).filter(p=>p.estado==='PENDIENTE').reduce((s2,p)=>s2+p.monto,0),0);
   document.getElementById('total').innerHTML='Total a cobrar (verificado): $'+totalDebe.toLocaleString()+'<br><span style="font-size:13px;color:#854d0e">⏳ En verificación: $'+totalPendiente.toLocaleString()+' (todavía no descontado)</span>';
-  // Selects deuda / pago
+  // Contador en el botón VERIFICAR PAGOS
+  let todosPendientes=base.reduce((s,c)=> s + (c.pagos||[]).filter(p=>p.estado==='PENDIENTE').length,0);
+  let countEl=document.getElementById('countPendientes');
+  countEl.innerText=todosPendientes;
+  countEl.className='badgeCount '+(todosPendientes===0?'ok':'');
+  document.getElementById('totalPendientesVista').innerText='⏳ Total en verificación'+(filtroVendedor!=='TODOS'?' ('+nombreVendedor(filtroVendedor)+')':'')+': $'+totalPendiente.toLocaleString();
+  document.getElementById('infoVistaVerificar').innerText = filtroVendedor==='TODOS' ? 'Mostrando pendientes de TODOS los vendedores.' : 'Mostrando solo pendientes de '+nombreVendedor(filtroVendedor)+'.';
+
+  // Vista Verificar - solo pendientes
+  let pendientes=[];
+  base.forEach(c=> (c.pagos||[]).filter(p=>p.estado==='PENDIENTE').forEach(p=> pendientes.push({c,p})));
+  document.getElementById('listaPendientesGrande').innerHTML = pendientes.length ? pendientes.map(({c,p})=>{
+    let b=(c.deudas||[]).find(x=>x.id===p.boletaId);
+    return `<div class="pendGrande">
+      <div class="row"><b>${c.nombre}</b><span class="badge vendedor ${nombreVendedor(c.vendedor)}">👤 ${nombreVendedor(c.vendedor)}</span></div>
+      <div style="font-size:18px;font-weight:800;margin:8px 0">🧾 Boleta N° ${p.boletaNumero} - $${p.monto.toLocaleString()}</div>
+      <div class="small">📅 Pago cargado: ${p.fecha} ${p.hora||''} • 👤 Vendedor: ${p.vendedorNombre||nombreVendedor(p.vendedor||'')} • Tel: ${c.telefono||''}<br>💳 ${iconoMetodo(p.metodo)} ${p.metodo} ${p.nota?'• 📝 '+p.nota:''}<br>${b?`🧾 Boleta: Total $${b.monto.toLocaleString()} - Saldo $${saldoBoleta(b).toLocaleString()} - Vence ${b.vencimiento||'Sin fecha'}`:''}</div>
+      ${p.foto?`<img src="${p.foto}" class="thumb" onclick="abrirFoto('${p.foto}')">`:'<p class="small">Sin foto de comprobante</p>'}
+      ${esAdmin?`<div class="flex"><button class="btn-green" style="padding:14px" onclick="verificarPago('${c.id}','${p.id}')">✅ VERIFICAR - Sí ingresó</button><button class="btn-red" style="padding:14px" onclick="rechazarPago('${c.id}','${p.id}')">❌ RECHAZAR</button></div>`:`<p class="small" style="background:#fef9c3;padding:8px;border-radius:8px">⏳ Esperando que el Admin verifique que la plata ingresó.</p>`}
+    </div>`;
+  }).join('') : '<div class="card" style="text-align:center;padding:24px"><h3>✅ Todo verificado</h3><p>No hay pagos pendientes'+(filtroVendedor!=='TODOS'?' de '+nombreVendedor(filtroVendedor):'')+'.</p><button onclick="setVista(\'clientes\')">Volver a Clientes</button></div>';
+
+  // Vista Clientes - selects y lista
   let textoD=document.getElementById('buscarDeuda').value, textoP=document.getElementById('buscarPago').value;
-  let ordenados=[...base].sort((a,b)=>{
-    let debeA=(a.deudas||[]).reduce((s,x)=>s+saldoBoleta(x),0), debeB=(b.deudas||[]).reduce((s,x)=>s+saldoBoleta(x),0);
-    if(debeA<=0 && debeB>0) return 1; if(debeB<=0 && debeA>0) return -1;
-    return (a.nombre||'').localeCompare(b.nombre||'');
-  });
+  let ordenados=[...base].sort((a,b)=>{ let debeA=(a.deudas||[]).reduce((s,x)=>s+saldoBoleta(x),0), debeB=(b.deudas||[]).reduce((s,x)=>s+saldoBoleta(x),0); if(debeA<=0 && debeB>0) return 1; if(debeB<=0 && debeA>0) return -1; return (a.nombre||'').localeCompare(b.nombre||''); });
+  let deudaTotal=(c)=> (c.deudas||[]).reduce((s,b)=>s+saldoBoleta(b),0);
   let fD=ordenados.map(c=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoD));
   let fP=ordenados.map(c=>({c, idx:clientes.indexOf(c)})).filter(x=>coincide(x.c, textoP));
-  let deudaTotal = (c)=> (c.deudas||[]).reduce((s,b)=>s+saldoBoleta(b),0);
   document.getElementById('selectDeuda').innerHTML=fD.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${deudaTotal(x.c).toLocaleString()}</option>`).join('')||'<option value="">Sin clientes</option>';
   document.getElementById('selectPago').innerHTML=fP.map(x=>`<option value="${x.idx}">${x.c.nombre} [${nombreVendedor(x.c.vendedor)}] - Debe $${deudaTotal(x.c).toLocaleString()}</option>`).join('')||'<option value="">Sin clientes</option>';
   if(!document.getElementById('fechaPicaso').value) document.getElementById('fechaPicaso').value=aFechaLocal(new Date());
-
-  // Panel pendientes solo Admin
-  if(esAdmin){
-    let pendientes=[];
-    base.forEach(c=> (c.pagos||[]).filter(p=>p.estado==='PENDIENTE').forEach(p=> pendientes.push({c,p})));
-    document.getElementById('listaPendientes').innerHTML = pendientes.length ? pendientes.map(({c,p})=>`
-      <div class="mov pendMov"><div class="mov-top"><b>⏳ ${c.nombre} - Boleta ${p.boletaNumero}</b><span class="mov-monto">$${p.monto.toLocaleString()}</span></div>
-      <div class="mov-det">👤 Vendedor: ${p.vendedorNombre||nombreVendedor(p.vendedor||'')} • ${p.fecha} ${p.hora||''}<br>💳 ${iconoMetodo(p.metodo)} ${p.metodo}<br>${p.nota?'📝 '+p.nota+'<br>':''}🏷️ Estado: EN VERIFICACIÓN</div>
-      ${p.foto?`<img src="${p.foto}" class="thumb" onclick="abrirFoto('${p.foto}')">`:''}
-      <div class="flex"><button class="btn-green" onclick="verificarPago('${c.id}','${p.id}')">✅ Verificar - Sí ingresó</button><button class="btn-red" onclick="rechazarPago('${c.id}','${p.id}')">❌ Rechazar - No ingresó</button></div></div>
-    `).join('') : '<p class="small">No hay pagos pendientes. Todo verificado ✅</p>';
-  }
-
-  // Lista de clientes con boletas separadas
+  let buscarGen=document.getElementById('buscarGeneral').value||'';
   let filtradosPorBusqueda = ordenados.filter(c=>coincide(c, buscarGen));
   document.getElementById('lista').innerHTML = filtradosPorBusqueda.map(c=>{
     let debeTotal=deudaTotal(c);
     let pagosPend=(c.pagos||[]).filter(p=>p.estado==='PENDIENTE');
-    let pagosVerif=(c.pagos||[]).filter(p=>p.estado==='VERIFICADO');
-    // Filtrar boletas si buscó por N° de boleta
     let boletasAMostrar=(c.deudas||[]);
-    if(buscarGen && /\d/.test(buscarGen)){
-      let filtradas=boletasAMostrar.filter(b=>(b.boleta||'').toLowerCase().includes(buscarGen.toLowerCase()));
-      if(filtradas.length) boletasAMostrar=filtradas;
-    }
+    if(buscarGen && /\d/.test(buscarGen)){ let f=boletasAMostrar.filter(b=>(b.boleta||'').toLowerCase().includes(buscarGen.toLowerCase())); if(f.length) boletasAMostrar=f; }
     let boletasHtml=boletasAMostrar.map(b=>{
-      let saldo=saldoBoleta(b);
-      let pend=pendienteBoleta(b, c.pagos||[]);
-      let pagosDeEsta=(c.pagos||[]).filter(p=>p.boletaId===b.id).sort((a,b2)=> (a.estado==='PENDIENTE'?-1:1));
+      let saldo=saldoBoleta(b); let pend=pendienteBoleta(b, c.pagos||[]);
+      let pagosDeEsta=(c.pagos||[]).filter(p=>p.boletaId===b.id);
       let vencido=b.vencimiento && b.vencimiento<hoy && saldo>0;
-      let clase=b.vencimiento && saldo<=0 ? 'pagada' : (vencido ? 'vencida' : '');
+      let clase=saldo<=0 ? 'pagada' : (vencido ? 'vencida' : '');
       let pagosHtml=pagosDeEsta.map(p=>{
-        if(p.estado==='PENDIENTE') return `<div class="mov pendMov"><div class="mov-top"><b>⏳ PAGO EN VERIFICACIÓN</b><span class="mov-monto">$${p.monto.toLocaleString()}</span></div><div class="mov-det">📅 ${p.fecha} ${p.hora||''} • 👤 ${p.vendedorNombre||''}<br>💳 ${iconoMetodo(p.metodo)} ${p.metodo}<br>${p.nota?'📝 '+p.nota+'<br>':''}⚠️ Todavía NO descontado. Esperando que el Admin verifique.</div>${p.foto?`<img src="${p.foto}" class="thumb" onclick="abrirFoto('${p.foto}')">`:''}${esAdmin?`<div class="flex"><button class="btn-green" onclick="verificarPago('${c.id}','${p.id}')">✅ Verificar</button><button class="btn-red" onclick="rechazarPago('${c.id}','${p.id}')">❌ Rechazar</button></div>`:''}</div>`;
-        return `<div class="mov pagoMov"><div class="mov-top"><b>✅ PAGO VERIFICADO</b><span class="mov-monto" style="color:#16a34a">-$${p.monto.toLocaleString()}</span></div><div class="mov-det">📅 ${p.fecha} ${p.hora||''} • 👤 ${p.vendedorNombre||''}<br>💳 ${iconoMetodo(p.metodo)} ${p.metodo}<br>${p.nota?'📝 '+p.nota+'<br>':''}✅ Verificado por Admin - Dinero ingresado</div>${p.foto?`<img src="${p.foto}" class="thumb" onclick="abrirFoto('${p.foto}')">`:''}</div>`;
-      }).join('')||'<span class="small">Sin pagos en esta boleta todavía.</span>';
+        if(p.estado==='PENDIENTE') return `<div class="mov pendMov"><div class="mov-top"><b>⏳ PAGO EN VERIFICACIÓN</b><span class="mov-monto">$${p.monto.toLocaleString()}</span></div><div class="mov-det">📅 ${p.fecha} ${p.hora||''} • 👤 ${p.vendedorNombre||''}<br>💳 ${iconoMetodo(p.metodo)} ${p.metodo}<br>${p.nota?'📝 '+p.nota+'<br>':''}⚠️ Todavía NO descontado.</div>${p.foto?`<img src="${p.foto}" class="thumb" onclick="abrirFoto('${p.foto}')">`:''}</div>`;
+        return `<div class="mov pagoMov"><div class="mov-top"><b>✅ PAGO VERIFICADO</b><span class="mov-monto" style="color:#16a34a">-$${p.monto.toLocaleString()}</span></div><div class="mov-det">📅 ${p.fecha} ${p.hora||''} • 👤 ${p.vendedorNombre||''}<br>💳 ${iconoMetodo(p.metodo)} ${p.metodo}<br>${p.nota?'📝 '+p.nota+'<br>':''}✅ Verificado por Admin</div>${p.foto?`<img src="${p.foto}" class="thumb" onclick="abrirFoto('${p.foto}')">`:''}</div>`;
+      }).join('')||'<span class="small">Sin pagos en esta boleta.</span>';
       return `<div class="boleta ${clase}"><div class="boletaHead"><b>🧾 Boleta N° ${b.boleta}</b><span class="badge ${saldo<=0?'ok':''} ${vencido?'vencido':''}">${saldo<=0?'PAGADA':vencido?'VENCIDA':'IMPAGA'}</span></div>
-      <div class="small">📅 Boleta Picaso: ${b.fechaPicaso||b.fecha} • ⏰ Vence: ${b.vencimiento||'Sin fecha'} ${b.detalle?'• '+b.detalle:''}</div>
-      <div class="row"><span>Total boleta: $${(b.monto||0).toLocaleString()}</span><span>Pagado verificado: $${(b.pagadoVerificado||0).toLocaleString()}</span></div>
-      ${pend>0?`<div style="color:#854d0e;font-weight:700;font-size:13px">⏳ En verificación: $${pend.toLocaleString()} (no descontado aún)</div>`:''}
+      <div class="small">📅 Picaso: ${b.fechaPicaso||b.fecha} • ⏰ Vence: ${b.vencimiento||'Sin fecha'} ${b.detalle?'• '+b.detalle:''}</div>
+      <div class="row"><span>Total: $${(b.monto||0).toLocaleString()}</span><span>Pagado verificado: $${(b.pagadoVerificado||0).toLocaleString()}</span></div>
+      ${pend>0?`<div style="color:#854d0e;font-weight:700;font-size:13px">⏳ En verificación: $${pend.toLocaleString()}</div>`:''}
       <div class="${saldo>0?'debe':'pago'}">Saldo de esta boleta: $${saldo.toLocaleString()}</div>
       <div style="margin-top:8px"><b>Pagos de esta boleta:</b><br>${pagosHtml}</div></div>`;
-    }).join('')||'<span class="small">Sin boletas todavía.</span>';
-
+    }).join('')||'<span class="small">Sin boletas.</span>';
     return `<div class="card"><div class="row"><b>${c.nombre}</b><span><span class="badge vendedor ${nombreVendedor(c.vendedor)}">👤 ${nombreVendedor(c.vendedor)}</span> <span class="badge ${debeTotal<=0?'ok':''}">${debeTotal<=0?'AL DÍA':'DEBE'}</span></span></div>
-    <div class="small">${c.telefono||''} • Plazo: ${c.plazoDias} días • ${ (c.deudas||[]).length } boletas • ${pagosPend.length} pagos en verificación</div>
-    <div class="row"><span>Total deudas: $${(c.deudas||[]).reduce((s,b)=>s+b.monto,0).toLocaleString()}</span><span>Pagado verificado: $${(c.deudas||[]).reduce((s,b)=>s+(b.pagadoVerificado||0),0).toLocaleString()}</span></div>
+    <div class="small">${c.telefono||''} • Plazo: ${c.plazoDias} días • ${(c.deudas||[]).length} boletas • ${pagosPend.length} en verificación</div>
     <div class="${debeTotal>0?'debe':'pago'}">Saldo total: $${debeTotal.toLocaleString()}</div>
-    ${pagosPend.length?`<div style="background:#fef9c3;padding:8px;border-radius:8px;margin-top:8px;font-size:13px">⏳ Tiene $${pagosPend.reduce((s,p)=>s+p.monto,0).toLocaleString()} en verificación. Cuando el Admin lo verifique, se descuenta.</div>`:''}
-    <div><b>📋 Boletas de este cliente:</b>${boletasHtml}</div>
+    ${pagosPend.length?`<div style="background:#fef9c3;padding:8px;border-radius:8px;margin-top:8px;font-size:13px">⏳ Tiene $${pagosPend.reduce((s,p)=>s+p.monto,0).toLocaleString()} en verificación.</div>`:''}
+    <div><b>📋 Boletas:</b>${boletasHtml}</div>
     <div class="flex"><button class="btn-green" onclick="window.open('https://wa.me/?text='+encodeURIComponent('Hola ${c.nombre}, te queda un saldo de $${debeTotal.toLocaleString()}'),'_blank')">WhatsApp</button>${esAdmin?`<button class="btn-blue" onclick="cambiarVendedor('${c.id}')">Cambiar vendedor</button><button class="btn-red" onclick="borrarCliente('${c.id}')">Borrar</button>`:''}</div></div>`;
-  }).join('')||'<p style="text-align:center">Sin clientes. El admin tiene que crear el primero.</p>';
+  }).join('')||'<p style="text-align:center">Sin clientes.</p>';
 }
 </script>
 </body>
